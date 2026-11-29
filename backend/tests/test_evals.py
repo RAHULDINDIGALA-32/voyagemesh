@@ -1,12 +1,41 @@
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from evals.evaluators import evaluate_adversarial, evaluate_golden
 from evals.run_offline import run
+from evals.sync_datasets import sync_file
 
 
 class EvaluationSuiteTests(unittest.TestCase):
+    def test_langsmith_sync_uses_current_api_and_uuid_ids(self):
+        class FakeClient:
+            def __init__(self):
+                self.created = None
+
+            def list_datasets(self, *, dataset_name):
+                return []
+
+            def create_dataset(self, *, dataset_name, description):
+                self.dataset_name = dataset_name
+                return SimpleNamespace(id="dataset-id")
+
+            def create_examples(self, *, examples, dataset_id):
+                self.created = (examples, dataset_id)
+
+        client = FakeClient()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "golden_plans.jsonl"
+            path.write_text(json.dumps({"id": "golden-001", "request": "Tokyo", "expected": "plan"}) + "\n", encoding="utf-8")
+            self.assertEqual(sync_file(client, path, "voyagemesh-ci"), "dataset-id")
+
+        example = client.created[0][0]
+        self.assertEqual(client.created[1], "dataset-id")
+        self.assertEqual(example["inputs"], {"request": "Tokyo"})
+        self.assertEqual(len(example["id"].split("-")), 5)
+
     def test_dataset_shapes_and_category_minimums(self):
         root = Path(__file__).parents[1] / "evals" / "datasets"
         adversarial = [json.loads(line) for line in (root / "adversarial_inputs.jsonl").read_text(encoding="utf-8").splitlines()]
