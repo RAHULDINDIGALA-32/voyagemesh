@@ -1,0 +1,58 @@
+name: VoyageMesh offline evaluations
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "module:function real workflow target"
+        required: true
+        type: string
+      sample_size:
+        description: "Stratified live sample size"
+        required: false
+        default: "6"
+        type: string
+  push:
+    paths:
+      - "backend/**"
+      - "docs/VoyageMesh — Production Hardening Plan.md"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "docs/VoyageMesh — Production Hardening Plan.md"
+
+jobs:
+  offline-evals:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: latest
+      - run: uv sync --dev
+      - run: uv run python -m evals.run_offline
+      - run: uv run pytest -q
+      - run: uv run python -m unittest discover -s tests -v
+
+  live-evals:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: latest
+      - run: uv sync --dev
+      - run: uv run python -m evals.run_live --target "${{ inputs.target }}" --sample-size "${{ inputs.sample_size }}"
+        env:
+          RUN_LIVE_EVAL: "1"
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+
+      
