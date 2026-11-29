@@ -26,7 +26,7 @@ from agents.structured import (
 from infrastructure.database import Database
 from infrastructure.product_repository import ProductRepository
 from langgraph.types import Command
-from config import get_settings
+from config import get_settings, runtime_value
 from observability.context import apply_langsmith_context, hash_user_id, reset_llm_calls, set_context, context_scope
 from rate_limit.store import reserve_workflow
 
@@ -397,7 +397,7 @@ class TravelService:
             thread_id=thread_id,
             request_id=request_id,
         )
-        config = apply_langsmith_context(config, request_id=request_id, thread_id=thread_id, user_id_hash=hash_user_id(user_id), environment=get_settings().environment, app_version=get_settings().app_version)
+        config = apply_langsmith_context(config, request_id=request_id, thread_id=thread_id, user_id_hash=hash_user_id(user_id), environment=runtime_value("environment", "development"), app_version=runtime_value("app_version", "0.3.0"))
         token = set_context(request_id=request_id, user_id_hash=hash_user_id(user_id), thread_id=thread_id)
         reset_llm_calls()
 
@@ -430,7 +430,7 @@ class TravelService:
             thread_id=thread_id,
             request_id=request_id,
         )
-        config = apply_langsmith_context(config, request_id=request_id, thread_id=thread_id, user_id_hash=hash_user_id(user_id), environment=get_settings().environment, app_version=get_settings().app_version)
+        config = apply_langsmith_context(config, request_id=request_id, thread_id=thread_id, user_id_hash=hash_user_id(user_id), environment=runtime_value("environment", "development"), app_version=runtime_value("app_version", "0.3.0"))
         token = set_context(request_id=request_id, user_id_hash=hash_user_id(user_id), thread_id=thread_id)
         reset_llm_calls()
 
@@ -677,8 +677,8 @@ class TravelService:
             config = apply_langsmith_context(
                 {"configurable": {"thread_id": thread_id}, "metadata": {"trace_id": trace_id}},
                 request_id=snapshot.values.get("request_id", ""), thread_id=thread_id,
-                user_id_hash=hash_user_id(user_id), environment=get_settings().environment,
-                app_version=get_settings().app_version,
+                user_id_hash=hash_user_id(user_id), environment=runtime_value("environment", "development"),
+                app_version=runtime_value("app_version", "0.3.0"),
             )
             await self._get_graph().ainvoke(
                 Command(resume=resume_payload),
@@ -745,8 +745,8 @@ class TravelService:
             config = apply_langsmith_context(
                 {"configurable": {"thread_id": thread_id}},
                 request_id=request_id, thread_id=thread_id,
-                user_id_hash=hash_user_id(user_id), environment=get_settings().environment,
-                app_version=get_settings().app_version,
+                user_id_hash=hash_user_id(user_id), environment=runtime_value("environment", "development"),
+                app_version=runtime_value("app_version", "0.3.0"),
             )
             await self._get_graph().ainvoke(None, config=config)
         except Exception as exc:

@@ -14,6 +14,8 @@ from agents.structured import (
 )
 from llm.client import get_final_llm
 
+get_llm = get_final_llm
+
 log = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 5000
@@ -99,7 +101,8 @@ def _build_messages(state: dict, scale: float = 1.0) -> list:
 
 async def _generate_chart(state: dict) -> FinalChart:
     """One model pass that must yield a valid FinalChart, or raise."""
-    llm = get_final_llm().bind(max_tokens=MAX_OUTPUT_TOKENS, temperature=0)
+    client = get_llm()
+    llm = client.bind(max_tokens=MAX_OUTPUT_TOKENS, temperature=0) if hasattr(client, "bind") else client
 
     last_exc: Exception | None = None
     for scale in (1.0, 0.5):  # on 413, retry once with half the evidence

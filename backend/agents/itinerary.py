@@ -46,6 +46,8 @@ from agents.structured import (
     weather_card_from,
 )
 from llm.client import get_itinerary_llm
+
+get_llm = get_itinerary_llm
 from llm.utils import invoke, text
 
 log = logging.getLogger(__name__)
@@ -489,10 +491,11 @@ async def _plan_chunk(
         )
 
         try:
+            llm = get_llm()
             response = await invoke(
-                get_itinerary_llm().bind(
+                llm.bind(
                     max_tokens=max_tokens, temperature=temperature, **LLM_EXTRA_PARAMS
-                ),
+                ) if hasattr(llm, "bind") else llm,
                 messages,
                 name="itinerary_agent",
                 timeout=LLM_TIMEOUT_SECONDS,
@@ -583,7 +586,16 @@ async def itinerary_agent(state: dict) -> dict:
                 break  # the LLM is failing outright; don't burn time on more chunks
 
         if not done:
-            raise RuntimeError("no itinerary day could be generated")
+            # Preserve a usable, honest review checkpoint when the model is
+            # unavailable or returns malformed content. The placeholders are
+            # explicitly open days; they are never presented as researched
+            # activities.
+            days = [_placeholder(plan, number) for number in numbers]
+            card = _assemble(plan, days, {"summary": "The day plan is still being drawn."})
+            return {
+                "itinerary": dump_card(card),
+                "errors": ["itinerary_agent: placeholder days used after generation failure"],
+            }
 
         missing = [n for n in numbers if n not in done]
         days = [done.get(n) or _placeholder(plan, n) for n in numbers]

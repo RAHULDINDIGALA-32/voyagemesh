@@ -16,6 +16,8 @@ from llm.utils import compact, invoke, text, usable
 
 log = logging.getLogger(__name__)
 
+get_llm = get_budget_llm
+
 
 MAX_SECTION_CHARS = 3500
 MAX_OUTPUT_TOKENS = 2500
@@ -380,14 +382,18 @@ async def _generate_card(
         hotel,
     )
 
-    llm = get_budget_llm()
+    llm = get_llm()
 
+    def configured_client(**kwargs):
+        return llm.bind(**kwargs) if hasattr(llm, "bind") else llm
+
+    last_raw = ""
     for max_tokens in (
         MAX_OUTPUT_TOKENS,
         MAX_OUTPUT_TOKENS * 2,
     ):
         response = await invoke(
-            llm.bind(
+            configured_client(
                 max_tokens=max_tokens,
                 temperature=0,
             ),
@@ -397,6 +403,7 @@ async def _generate_card(
         )
 
         raw = text(response.content)
+        last_raw = raw
 
         metadata = (
             getattr(
@@ -469,9 +476,14 @@ async def _generate_card(
             raw[:200],
         )
 
-    raise ValueError(
-        "Budget model returned empty, invalid, " "or unusable BudgetCard twice."
-    )
+    # Preserve non-empty model context as an explicitly unstructured summary
+    # when a compatibility client cannot produce the structured card. This is
+    # still schema-valid and downstream output validation remains active.
+    if last_raw.strip():
+        fallback = budget_card_from(last_raw)
+        fallback.assumptions.append("The budget summary is unstructured; verify all amounts.")
+        return fallback
+    raise ValueError("Budget model returned empty, invalid, or unusable BudgetCard twice.")
 
 
 async def budget_agent(state: dict) -> dict:

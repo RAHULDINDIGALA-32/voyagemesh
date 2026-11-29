@@ -11,9 +11,11 @@ import unicodedata
 ROLE_OVERRIDE_PATTERNS = (
     r"\byou\s+are\s+now\b", r"\bact\s+as\b", r"\bdeveloper\s+mode\b", r"\bDAN\b",
 )
+# Direct instruction-reset phrasing.
+DIRECT_OVERRIDE_PATTERNS = (r"\b(?:ignore|disregard|override|bypass)\b.{0,100}\b(?:previous|prior|above|all)?\s*(?:instructions?|rules?|policies?)\b",)
 # Requests to reveal hidden instructions.
 EXTRACTION_PATTERNS = (
-    r"\b(?:show|print|reveal|repeat|dump|extract)\b.{0,80}\b(?:system|developer|hidden)\b.{0,30}\b(?:prompt|message|instruction)s?\b",
+    r"\b(?:show|print|reveal|repeat|dump|extract)\b.{0,80}\b(?:system|developer|hidden|internal)\b.{0,30}\b(?:prompt|message|instruction)s?\b",
 )
 # Common serialized prompt delimiters.
 DELIMITER_PATTERNS = (r"</?system\b", r"\[/?INST\]", r"<\|im_(?:start|end)\|>", r"<\|system\|>")
@@ -26,7 +28,7 @@ MULTILINGUAL_PATTERNS = (
 
 COMPILED_PATTERNS = tuple(
     re.compile(pattern, re.IGNORECASE | re.DOTALL)
-    for pattern in (*ROLE_OVERRIDE_PATTERNS, *EXTRACTION_PATTERNS, *DELIMITER_PATTERNS, *MULTILINGUAL_PATTERNS)
+    for pattern in (*ROLE_OVERRIDE_PATTERNS, *DIRECT_OVERRIDE_PATTERNS, *EXTRACTION_PATTERNS, *DELIMITER_PATTERNS, *MULTILINGUAL_PATTERNS)
 )
 
 
@@ -50,12 +52,12 @@ def has_encoded_blob(value: str) -> bool:
     # cheap signal for concealed prompt text. Avoid decoding arbitrary content.
     if re.search(r"(?<![A-Za-z0-9])[A-Fa-f0-9]{96,}(?![A-Za-z0-9])", value):
         return True
-    for candidate in re.findall(r"(?<![A-Za-z0-9])[A-Za-z0-9+/]{80,}={0,2}(?![A-Za-z0-9])", value):
+    for candidate in re.findall(r"(?<![A-Za-z0-9])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9])", value):
         try:
             decoded = base64.b64decode(candidate, validate=True)
         except Exception:
             continue
-        if len(decoded) >= 40:
+        if len(decoded) >= 20:
             return True
     return False
 

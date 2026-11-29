@@ -52,6 +52,7 @@ def _grounded(card: HotelCard) -> HotelCard:
 
 async def hotel_agent(state: dict) -> dict:
     constraints = state.get("trip_constraints") or {}
+    raw = ""
     try:
         raw = await asyncio.wait_for(
             run_mcp_agent(
@@ -86,7 +87,7 @@ async def hotel_agent(state: dict) -> dict:
         log.exception("hotel_agent failed")
         return {
             "hotel_results": dump_card(
-                hotel_card_from("Hotel research is currently unavailable.")
+                hotel_card_from(raw or "Hotel research is currently unavailable.")
             ),
             "errors": [f"hotel_mcp: {type(exc).__name__}"],
         }

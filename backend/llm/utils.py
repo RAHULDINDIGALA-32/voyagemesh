@@ -5,7 +5,7 @@ import json
 import logging
 import random
 
-from config import get_settings
+from config import runtime_value
 from observability.context import increment_llm_call
 from observability.logging import log_event
 
@@ -86,7 +86,7 @@ async def invoke(
     """
     for attempt in range(1, attempts + 1):
         try:
-            increment_llm_call(get_settings().max_llm_calls_per_workflow)
+            increment_llm_call(runtime_value("max_llm_calls_per_workflow", 40))
             return await asyncio.wait_for(llm.ainvoke(messages), timeout)
         except Exception as exc:
             status = getattr(exc, "status_code", None)

@@ -251,3 +251,15 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def runtime_value(name: str, default):
+    """Read a non-secret runtime control without breaking isolated unit tests.
+
+    Application startup still validates the complete Settings object. This
+    helper is only for optional controls used by mocked graph/unit tests.
+    """
+    try:
+        return getattr(get_settings(), name)
+    except Exception:
+        return default

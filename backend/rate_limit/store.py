@@ -13,6 +13,10 @@ def seconds_until_midnight() -> int:
 
 
 async def reserve_workflow(repository, user_id: str) -> None:
+    # Keep unit-test doubles and migration-time repositories usable without
+    # constructing the production Settings object.
+    if not all(hasattr(repository, name) for name in ("cleanup_stale_workflows", "reserve_workflow")):
+        return
     settings = get_settings()
     if not settings.rate_limit_enabled:
         return

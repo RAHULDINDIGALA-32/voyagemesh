@@ -14,8 +14,12 @@ from hitl.constraints import (
     resolve_constraints,
 )
 from llm.client import get_supervisor_llm
-from config import get_settings
+from config import runtime_value
 from observability.context import increment_llm_call
+
+# Compatibility alias retained for existing tests and integrations that patch
+# the supervisor client at this module boundary.
+get_llm = get_supervisor_llm
 
 logger = logging.getLogger(__name__)
 
@@ -182,7 +186,7 @@ def _fallback_plan(query: str) -> SupervisorPlan:
 async def supervisor_agent(state: dict) -> dict:
     """Choose only the specialist agents needed for the supplied request."""
     query = state["user_query"]
-    llm = get_supervisor_llm()
+    llm = get_llm()
     messages = [
         SystemMessage(content=SYSTEM_PROMPT),
         HumanMessage(content=f"<request>{query}</request>"),
@@ -193,7 +197,7 @@ async def supervisor_agent(state: dict) -> dict:
 
     for attempt in (1, 2):  # one retry on malformed output
         try:
-            increment_llm_call(get_settings().max_llm_calls_per_workflow)
+            increment_llm_call(runtime_value("max_llm_calls_per_workflow", 40))
             response = await llm.ainvoke(messages)
             candidate = _parse_plan(response.content)
             if candidate.selected_agents:

@@ -8,7 +8,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from guardrails.models import GuardrailDecision, ModelGuardrailDecision
 from llm.client import get_llm
-from config import get_settings
+from config import runtime_value
 from observability.context import increment_llm_call
 from observability.logging import log_event
 from observability.langsmith import traceable
@@ -72,7 +72,7 @@ async def validate_output(*, query: str, answer: str) -> GuardrailDecision:
         return deterministic
 
     try:
-        increment_llm_call(get_settings().max_llm_calls_per_workflow)
+        increment_llm_call(runtime_value("max_llm_calls_per_workflow", 40))
         response = await get_llm().ainvoke(
             [
                 SystemMessage(

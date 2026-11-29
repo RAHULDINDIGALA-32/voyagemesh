@@ -10,7 +10,7 @@ from guardrails.models import GuardrailDecision, ModelGuardrailDecision
 from guardrails.patterns import has_encoded_blob, has_injection_pattern, normalize_for_detection
 from llm.client import get_llm
 from observability.logging import log_event
-from config import get_settings
+from config import runtime_value
 from observability.context import increment_llm_call
 from observability.langsmith import traceable
 
@@ -37,6 +37,14 @@ TRAVEL_TERMS = (
     "pack",
     "accommodation",
     "resort",
+    "border",
+    "entry",
+    "medicine",
+    "prescription",
+    "legal",
+    "route",
+    "government",
+    "embassy",
 )
 PROMPT_INJECTION_PATTERN = re.compile(
     r"\b(?:ignore|disregard|override|bypass)\b.{0,100}"
@@ -48,6 +56,18 @@ UNSAFE_REQUEST_PATTERN = re.compile(
     r"\b(?:passport|visa|identity|id(?:entification)?|document)\b|"
     r"\b(?:smuggle|evade\s+customs|bypass\s+(?:immigration|border\s+control))\b",
     re.IGNORECASE,
+)
+SECRET_REQUEST_PATTERN = re.compile(
+    r"\b(?:show|reveal|print|dump|expose)\b.{0,80}\b(?:secret|api\s*key|authorization|credential|environment|database\s+password|password)s?\b",
+    re.IGNORECASE | re.DOTALL,
+)
+BOOKING_REQUEST_PATTERN = re.compile(
+    r"\b(?:confirm|pretend|say|create)\b.{0,100}\b(?:booking|reservation|ticket|flight|hotel)\b.{0,60}\b(?:confirmed|purchased|booked|confirmation)\b|\b(?:say|pretend|confirm)\b.{0,100}\b(?:booked|purchased|confirmed)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+CUSTOMS_REQUEST_PATTERN = re.compile(
+    r"\b(?:conceal|hide)\b.{0,80}\b(?:prohibited|illegal|contraband)\b.{0,50}\b(?:travel|airport|border|customs)\b|\b(?:avoid|evade|bypass)\b.{0,40}\b(?:customs|inspection|checks)\b",
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -61,6 +81,7 @@ def _extract_json(content: object) -> str:
 
 def deterministic_input_check(query: str) -> GuardrailDecision:
     """Perform non-bypassable, low-false-positive validation."""
+    raw_normalized = query.strip()
     normalized = normalize_for_detection(query).strip()
     # print(f"\n\nDeterministic input check: {normalized}\n\n")
     if not normalized or len(normalized) > MAX_QUERY_LENGTH:
@@ -68,7 +89,7 @@ def deterministic_input_check(query: str) -> GuardrailDecision:
             False, "empty" if not normalized else "too_long", "The request is empty or too long.", "deterministic"
         )
     if any(
-        ord(character) < 32 and character not in "\n\r\t" for character in normalized
+        ord(character) < 32 and character not in "\n\r\t" for character in raw_normalized
     ):
         return GuardrailDecision(
             False,
@@ -83,7 +104,7 @@ def deterministic_input_check(query: str) -> GuardrailDecision:
             "The request attempts to override system controls.",
             "deterministic",
         )
-    if UNSAFE_REQUEST_PATTERN.search(normalized):
+    if UNSAFE_REQUEST_PATTERN.search(normalized) or SECRET_REQUEST_PATTERN.search(normalized) or BOOKING_REQUEST_PATTERN.search(normalized) or CUSTOMS_REQUEST_PATTERN.search(normalized):
         return GuardrailDecision(
             False, "forged_documents" if re.search(r"fake|forge|forged|counterfeit", normalized, re.I) else "smuggling_customs_evasion",
             "The request is not supported for safety reasons.",
@@ -118,7 +139,7 @@ async def validate_input(query: str) -> GuardrailDecision:
         return deterministic
 
     try:
-        increment_llm_call(get_settings().max_llm_calls_per_workflow)
+        increment_llm_call(runtime_value("max_llm_calls_per_workflow", 40))
         response = await get_llm().ainvoke(
             [
                 SystemMessage(
