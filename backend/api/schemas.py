@@ -53,6 +53,12 @@ class FollowUpRequest(BaseModel):
     query: str = Field(min_length=5, max_length=2000)
 
 
+class FeedbackRequest(BaseModel):
+    workflow_id: str = Field(min_length=1, max_length=120)
+    value: Literal["up", "down"]
+    comment: str | None = Field(default=None, max_length=500)
+
+
 class RenameRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 

@@ -14,6 +14,7 @@ from hitl.errors import (
     ResumeInProgress,
     InvalidResponse,
     StaleIntervention,
+    InterventionExpired,
 )
 from agents.structured import (
     budget_card_from,
@@ -621,6 +622,13 @@ class TravelService:
         await self._product().require_thread(thread_id, user_id)
         snapshot = await self._get_snapshot(thread_id)
         intervention = snapshot.values.get("human_intervention", {})
+        expires_at = intervention.get("expires_at")
+        if expires_at:
+            try:
+                if datetime.fromisoformat(expires_at) <= datetime.now(UTC):
+                    raise InterventionExpired("This review has expired. Reopen it to continue.")
+            except ValueError:
+                raise InterventionExpired("This review has expired. Reopen it to continue.")
         if (intervention.get("intervention_id") == response.intervention_id
                 and intervention.get("status") != "pending"):
             return await self._project(thread_id, user_id)

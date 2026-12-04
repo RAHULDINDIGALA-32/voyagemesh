@@ -79,6 +79,7 @@ class FlightOption(_Loose):
     cabin: str = ""
     estimate: str = ""
     notes: str = ""
+    unverified: bool = False
 
 
 class FlightCard(_Loose):
@@ -98,6 +99,7 @@ class HotelOption(_Loose):
     estimate_per_night: str = ""
     why: str = ""
     source: str = ""
+    unverified: bool = False
 
 
 class HotelCard(_Loose):
@@ -113,6 +115,7 @@ class BudgetLine(_Loose):
     category: str
     amount: str = ""
     notes: str = ""
+    unverified: bool = False
 
 
 class BudgetCard(_Loose):
@@ -125,6 +128,7 @@ class BudgetCard(_Loose):
     lines: list[BudgetLine] = Field(default_factory=list)
     exclusions: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    unverified: bool = False
 
 
 class ItineraryStop(_Loose):
@@ -322,6 +326,7 @@ class TripDocument(BaseModel):
     packing: PackingList = Field(default_factory=PackingList)
     timeline: TripTimeline = Field(default_factory=TripTimeline)
     assumptions: list[str] = Field(default_factory=list)
+    grounding: dict[str, Any] = Field(default_factory=dict)
 
 
 def parse_model(model: type[BaseModel], raw: object) -> BaseModel | None:
@@ -517,4 +522,17 @@ def assemble_trip_document(state: dict, chart: FinalChart) -> dict:
         timeline=chart.timeline,
         assumptions=chart.assumptions,
     )
-    return document.model_dump()
+    from guardrails.grounding import ground_document
+    from guardrails.policy import apply_policy_rules
+
+    document_data, grounding = ground_document(
+        document.model_dump(),
+        [state.get(key, "") for key in (
+            "flight_results", "hotel_results", "weather_results", "budget_analysis"
+        )],
+    )
+    document_data, policy_found = apply_policy_rules(document_data)
+    document_data["grounding"] = grounding
+    if policy_found:
+        document_data.setdefault("policy", {})["disclaimer_added"] = True
+    return document_data

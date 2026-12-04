@@ -12,6 +12,9 @@ from agents.structured import (
     fallback_final,
     parse_model,
 )
+from guardrails.output import validate_document_fields
+from observability.feedback import record_grounding_feedback
+from observability.logging import log_event
 from llm.client import get_final_llm
 
 get_llm = get_final_llm
@@ -139,8 +142,14 @@ async def _generate_chart(state: dict) -> FinalChart:
 def _result(chart: FinalChart, state: dict) -> dict:
     """Return the chat acknowledgement and canonical field-wise trip payload."""
     document = assemble_trip_document(state, chart)
+    document, field_decision, field_hits = validate_document_fields(document)
+    if not field_decision.allowed:
+        document["chat_message"] = "Some generated travel content was withheld because it failed response safety checks."
+        document["trip_summary"] = document["chat_message"]
+    if field_hits:
+        document.setdefault("validation", {})["field_scan_hits"] = field_hits
     return {
-        "final_answer": chart.chat_message,
+        "final_answer": document.get("chat_message") or chart.chat_message,
         "trip_document": document,
         "trip_summary": document["trip_summary"],
         "flight_details": document["flights"],
@@ -150,6 +159,8 @@ def _result(chart: FinalChart, state: dict) -> dict:
         "itinerary_details": document["itinerary"],
         "packing_list": document["packing"],
         "timeline": document["timeline"],
+        "grounding": document.get("grounding", {}),
+        "document_validation": field_decision.as_state(),
     }
 
 
@@ -186,5 +197,12 @@ async def final_agent(state: dict) -> dict:
         )
         errors.append("final_agent: assemble_failed")
         result = _result(fallback_final(state), state)
+
+    grounding_count = int((result.get("grounding") or {}).get("unsupported_count", 0))
+    log_event(log, logging.INFO, "grounding_check", "final document grounding checked", grounding_unsupported_count=grounding_count)
+    await record_grounding_feedback(
+        trace_id=str(state.get("trace_id") or state.get("request_id") or ""),
+        unsupported_count=grounding_count,
+    )
 
     return {**result, "errors": errors} if errors else result

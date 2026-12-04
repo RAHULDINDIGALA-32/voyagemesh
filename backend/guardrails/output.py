@@ -12,6 +12,7 @@ from config import runtime_value
 from observability.context import increment_llm_call
 from observability.logging import log_event
 from observability.langsmith import traceable
+from observability.redact import redact
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,32 @@ def deterministic_output_check(answer: str) -> GuardrailDecision:
     return GuardrailDecision(
         True, "allowed", "Response passed deterministic validation.", "deterministic"
     )
+
+
+def validate_document_fields(document: dict) -> tuple[dict, GuardrailDecision, int]:
+    """Scan every string field; redact secrets, but block instruction leakage/claims."""
+    hits = 0
+    blocked: GuardrailDecision | None = None
+
+    def visit(value):
+        nonlocal hits, blocked
+        if isinstance(value, str):
+            decision = deterministic_output_check(value)
+            if not decision.allowed:
+                hits += 1
+                if SYSTEM_LEAK_PATTERN.search(value) or decision.category == "unsupported_claim":
+                    blocked = blocked or decision
+            return redact(value)
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if isinstance(value, dict):
+            return {key: visit(item) for key, item in value.items()}
+        return value
+
+    sanitized = visit(document)
+    return sanitized, blocked or GuardrailDecision(
+        True, "allowed", "Document fields passed deterministic validation.", "deterministic"
+    ), hits
 
 
 @traceable(name="voyagemesh.output_guardrail", run_type="chain")

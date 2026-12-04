@@ -7,9 +7,32 @@ from types import SimpleNamespace
 from evals.evaluators import evaluate_adversarial, evaluate_golden
 from evals.run_offline import run
 from evals.sync_datasets import sync_file
+from guardrails.grounding import ground_document
+from guardrails.policy import DISCLAIMER, apply_policy_rules
 
 
 class EvaluationSuiteTests(unittest.TestCase):
+    def test_grounding_marks_invented_hotel_and_price(self):
+        document, report = ground_document(
+            {
+                "chat_message": "Plan",
+                "trip_summary": "Summary",
+                "hotels": {"options": [{"name": "Invented Inn", "estimate_per_night": "$999"}]},
+                "flights": {"options": []},
+                "budget": {"lines": [], "estimated_total": "Unknown"},
+                "assumptions": [],
+            },
+            ["Verified hotel: Harbor House", "Price: $120 per night"],
+        )
+        self.assertEqual(report["unsupported_count"], 2)
+        self.assertTrue(document["hotels"]["options"][0]["unverified"])
+        self.assertIn("could not be verified", document["chat_message"])
+
+    def test_policy_disclaimer_is_added_without_model_call(self):
+        document, found = apply_policy_rules({"chat_message": "You do not need a visa."})
+        self.assertTrue(found)
+        self.assertIn(DISCLAIMER, document["chat_message"])
+
     def test_langsmith_sync_uses_current_api_and_uuid_ids(self):
         class FakeClient:
             def __init__(self):

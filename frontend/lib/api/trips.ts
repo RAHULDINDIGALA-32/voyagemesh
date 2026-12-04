@@ -77,3 +77,15 @@ export function retryTrip(token: string, threadId: string) {
 export function reopenIntervention(token: string, threadId: string) {
   return apiFetch<TripPayload>(`/api/v1/trips/${threadId}/interventions/reopen`, token, { method: "POST" });
 }
+
+export function submitFeedback(
+  token: string,
+  workflowId: string,
+  value: "up" | "down",
+  comment?: string,
+) {
+  return apiFetch<{ status: string; workflow_id: string }>("/api/v1/feedback", token, {
+    method: "POST",
+    body: JSON.stringify({ workflow_id: workflowId, value, comment }),
+  });
+}

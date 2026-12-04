@@ -95,6 +95,17 @@ class HitlInterventionRepository:
                 return InterventionClaim("in_progress")
             if row["status"] != "pending":
                 raise RuntimeError("HITL intervention is not resumable")
+            workflow = await connection.execute(
+                """
+                UPDATE voyagemesh_trips
+                SET status = 'resuming', updated_at = NOW()
+                WHERE thread_id = %s AND status = 'awaiting_you' AND deleted_at IS NULL
+                RETURNING thread_id
+                """,
+                (thread_id,),
+            )
+            if await workflow.fetchone() is None:
+                raise LookupError("Workflow is no longer awaiting a human decision")
             await connection.execute(
                 """
                 UPDATE hitl_interventions

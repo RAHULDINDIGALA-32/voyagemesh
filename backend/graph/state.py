@@ -52,6 +52,7 @@ class TravelState(TypedDict, total=False):
     itinerary_details: dict
     packing_list: dict
     timeline: dict
+    grounding: dict
 
     # Operational Status
     errors: Annotated[list[str], append_or_reset]
