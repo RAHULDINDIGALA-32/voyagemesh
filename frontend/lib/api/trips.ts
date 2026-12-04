@@ -84,7 +84,7 @@ export function submitFeedback(
   value: "up" | "down",
   comment?: string,
 ) {
-  return apiFetch<{ status: string; workflow_id: string }>("/api/v1/feedback", token, {
+  return apiFetch<{ status: "recorded" | "accepted" | "already_recorded"; workflow_id: string }>("/api/v1/feedback", token, {
     method: "POST",
     body: JSON.stringify({ workflow_id: workflowId, value, comment }),
   });

@@ -7,6 +7,7 @@ from typing import Any
 
 from psycopg_pool import AsyncConnectionPool
 from hitl.errors import NotOwner, WorkflowNotFound
+from observability.redact import redact
 
 
 def utc_now() -> datetime:
@@ -83,6 +84,18 @@ class ProductRepository:
                 )
                 """)
             await connection.execute("ALTER TABLE voyagemesh_trips ADD COLUMN IF NOT EXISTS trace_id TEXT")
+            await connection.execute("""
+                CREATE TABLE IF NOT EXISTS voyagemesh_feedback (
+                    id UUID PRIMARY KEY,
+                    workflow_id TEXT NOT NULL,
+                    user_id UUID NOT NULL,
+                    value TEXT NOT NULL CHECK (value IN ('up', 'down')),
+                    comment TEXT,
+                    trace_id TEXT,
+                    created_at TIMESTAMPTZ NOT NULL,
+                    UNIQUE (workflow_id, user_id)
+                )
+                """)
             await connection.execute("""
                 CREATE INDEX IF NOT EXISTS voyagemesh_trips_user_status_updated_idx
                 ON voyagemesh_trips (user_id, status, updated_at)
@@ -204,7 +217,9 @@ class ProductRepository:
             result = await connection.execute(
                 """
                 SELECT c.id AS conversation_id, t.id AS trip_id, c.thread_id, c.title, c.status,
-                       t.latest_payload, t.trace_id
+                       t.latest_payload, t.trace_id,
+                       EXISTS (SELECT 1 FROM voyagemesh_feedback f
+                               WHERE f.workflow_id = t.thread_id AND f.user_id = t.user_id) AS feedback_submitted
                 FROM voyagemesh_conversations c
                 JOIN voyagemesh_trips t ON t.conversation_id = c.id
                 WHERE c.thread_id = %s AND c.user_id = %s AND c.deleted_at IS NULL
@@ -212,6 +227,42 @@ class ProductRepository:
                 (thread_id, user_id),
             )
             return await result.fetchone()
+
+    async def has_feedback(self, workflow_id: str, user_id: str) -> bool:
+        async with self.pool.connection() as connection:
+            result = await connection.execute(
+                "SELECT EXISTS (SELECT 1 FROM voyagemesh_feedback WHERE workflow_id=%s AND user_id=%s) AS submitted",
+                (workflow_id, user_id),
+            )
+            row = await result.fetchone()
+            return bool(row and row["submitted"])
+
+    async def record_feedback(
+        self,
+        *,
+        workflow_id: str,
+        user_id: str,
+        value: str,
+        comment: str | None,
+        trace_id: str | None,
+    ) -> bool:
+        """Insert once; return false for a safe idempotent duplicate."""
+        async with self.pool.connection() as connection, connection.transaction():
+            result = await connection.execute(
+                """
+                INSERT INTO voyagemesh_feedback
+                    (id, workflow_id, user_id, value, comment, trace_id, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (workflow_id, user_id) DO NOTHING
+                RETURNING id
+                """,
+                (
+                    uuid.uuid4(), workflow_id, user_id, value,
+                    redact((comment or "")[:500]) or None,
+                    trace_id, utc_now(),
+                ),
+            )
+            return await result.fetchone() is not None
 
     async def get_thread_owner(self, thread_id: str) -> dict[str, Any] | None:
         async with self.pool.connection() as connection:

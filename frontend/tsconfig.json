@@ -29,6 +29,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts"
-  ],
+, "../docs/PlanFeedback.tsx"  ],
   "exclude": ["node_modules"]
 }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CompassMark } from "@/components/brand/CompassMark";
 import { Composer } from "@/components/chat/Composer";
 import { HitlCard } from "@/components/chat/HitlCard";
-//import { PlanFeedback } from "@/components/chat/PlanFeedback";
+import { PlanFeedback } from "@/components/chat/PlanFeedback";
 import { RichText } from "@/components/ui/RichText";
 import { asTripPayload, streamFollowUp, streamTrip } from "@/lib/api/sse";
 import { ApiError } from "@/lib/api/client";
@@ -112,6 +112,7 @@ export function ChatWorkspace({ conversationId }: { conversationId?: string }) {
 const showPlanLink =
   !busy && !interventionPending && !interventionResuming &&
   Boolean(payload?.thread_id) && payload?.status !== "blocked";
+const planComplete = payload?.status === "completed";
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -408,7 +409,13 @@ function getPersistedMessages(): ChatMessage[] {
                         <Link href={`/app/trips/${payload!.thread_id}`} className="mt-3 inline-flex items-center gap-1 rounded-lg border border-brass/50 bg-paper-raised px-3 py-2 text-xs font-medium text-steel hover:border-brass">
                           Open trip plan <span aria-hidden="true">→</span>
                         </Link>
-                        {/* {token ? <PlanFeedback token={token} workflowId={payload!.thread_id} /> : null} */}
+                        {token && planComplete ? (
+                          <PlanFeedback
+                            token={token}
+                            workflowId={payload!.thread_id}
+                            submitted={Boolean(payload?.feedback_submitted)}
+                          />
+                        ) : null}
                       </>
                     ) : null}
                   </div>

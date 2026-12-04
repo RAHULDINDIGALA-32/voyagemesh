@@ -21,6 +21,7 @@ class TripAccepted(BaseModel):
 class TripResponse(BaseModel):
     request_id: str
     trace_id: str | None = None
+    feedback_submitted: bool = False
     thread_id: str
     status: str
     answer: str | None = None

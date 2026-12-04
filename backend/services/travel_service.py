@@ -275,6 +275,7 @@ class TravelService:
         result_payload = {
             "request_id": request_id,
             "trace_id": result.get("trace_id") or request_id,
+            "feedback_submitted": bool(result.get("feedback_submitted", False)),
             "thread_id": thread_id,
             "status": derive_status(result, next_nodes),
             "answer": result.get("final_answer", result.get("answer")),
@@ -381,6 +382,13 @@ class TravelService:
         if repository is None:
             raise RuntimeError("HITL repository is not initialized")
         await repository.ensure_pending(thread_id, intervention)
+
+    async def _feedback_submitted(self, thread_id: str, user_id: str) -> bool:
+        """Read the durable feedback flag without breaking lightweight test stores."""
+        checker = getattr(self._product(), "has_feedback", None)
+        if checker is None:
+            return False
+        return bool(await checker(thread_id, user_id))
 
     async def create_trip(self, query: str, user_id: str) -> dict:
         graph = self._get_graph()
@@ -539,6 +547,7 @@ class TravelService:
         result = await self._merge_with_latest(thread_id, user_id, result)
         await self._sync_pending_intervention(thread_id, snapshot.values)
         await self._persist_result(thread_id, user_id, result, add_message=add_message)
+        result["feedback_submitted"] = await self._feedback_submitted(thread_id, user_id)
         log.info("projection written thread=%s status=%s", thread_id, result["status"])
         return result
 
@@ -591,6 +600,7 @@ class TravelService:
             result["conversation_id"] = str(owned["conversation_id"])
             result["trip_id"] = str(owned["trip_id"])
             result["title"] = owned["title"]
+            result["feedback_submitted"] = bool(owned.get("feedback_submitted", False))
             return result
         if (not prefer_persisted or not isinstance(stored_payload, dict)
                 or not stored_payload or live_status in {
@@ -614,6 +624,7 @@ class TravelService:
             result["conversation_id"] = str(owned["conversation_id"])
             result["trip_id"] = str(owned["trip_id"])
             result["title"] = owned["title"]
+            result["feedback_submitted"] = bool(owned.get("feedback_submitted", False))
         return result
 
     async def respond_to_intervention(

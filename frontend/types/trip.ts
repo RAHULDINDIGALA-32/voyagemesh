@@ -174,6 +174,7 @@ export type TripDocument = {
 export type TripPayload = {
   request_id: string;
   trace_id?: string | null;
+  feedback_submitted?: boolean;
   thread_id: string;
   status: string;
   answer?: string | null;
